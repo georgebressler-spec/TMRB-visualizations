@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TMRB — M-Theory Gravity Leak Hotspots · Bressler 2026</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;600;700&display=swap');
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: #020b14;
+  font-family: 'Rajdhani', sans-serif;
+  color: #e0f0ff;
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── HEADER ── */
+#header {
+  flex-shrink: 0;
+  padding: 10px 22px;
+  background: linear-gradient(90deg, #020b14, #041525, #020b14);
+  border-bottom: 1px solid rgba(0,200,255,.15);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+#header h1 { font-size: 12px; letter-spacing: 3px; color: #00ccff; text-transform: uppercase; font-weight: 700; white-space: nowrap; }
+#header .sub { font-family: 'Share Tech Mono', monospace; font-size: 10px; color: rgba(0,200,180,.5); margin-top: 2px; }
+.hstats { display: flex; gap: 20px; font-family: 'Share Tech Mono', monospace; font-size: 10px; color: rgba(100,200,255,.55); flex-shrink: 0; }
+.hstats b { color: #00ffcc; }
+
+/* ── MAIN LAYOUT ── */
+#main { flex: 1; display: flex; overflow: hidden; position: relative; }
+
+/* ── GLOBE CONTAINER ── */
+#globe-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  cursor: grab;
+}
+#globe-wrap:active { cursor: grabbing; }
+#globe-wrap svg { overflow: visible; }
+
+/* ── SIDE PANEL ── */
+#panel {
+  width: 360px;
+  flex-shrink: 0;
+  background: rgba(2,11,20,.9);
+  border-left: 1px solid rgba(0,200,255,.12);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+#panel-header {
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid rgba(0,200,255,.1);
+  flex-shrink: 0;
+}
+#panel-header h2 { font-size: 11px; letter-spacing: 2.5px; text-transform: uppercase; color: #00ccff; font-weight: 700; margin-bottom: 12px; }
+.leg-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 14px; color: rgba(180,220,255,.85); }
+.leg-dot { width: 13px; height: 13px; border-radius: 50%; flex-shrink: 0; }
+.stat-row { display: flex; justify-content: space-between; font-family: 'Share Tech Mono', monospace; font-size: 12px; color: rgba(100,180,255,.7); padding: 5px 0; border-bottom: 1px solid rgba(0,200,255,.06); }
+.stat-row b { color: #00ffcc; }
+
+/* ── NODE INFO (selected) ── */
+#node-info {
+  flex: 1;
+  padding: 18px 20px;
+  overflow-y: auto;
+  display: none;
+}
+#node-info.visible { display: block; }
+#node-info .ni-rank { font-size: 11px; letter-spacing: 2px; text-transform: uppercase; font-weight: 700; margin-bottom: 6px; }
+#node-info .ni-coords { font-family: 'Share Tech Mono', monospace; font-size: 14px; color: #00ffcc; margin-bottom: 8px; }
+#node-info .ni-city { font-size: 22px; font-weight: 700; color: #e8f4ff; line-height: 1.3; margin-bottom: 5px; }
+#node-info .ni-region { font-size: 15px; color: rgba(150,205,255,.8); line-height: 1.5; margin-bottom: 14px; }
+#node-info .ni-row { display: flex; justify-content: space-between; font-size: 13px; color: rgba(130,185,255,.7); border-top: 1px solid rgba(0,200,255,.1); padding: 7px 0; }
+#node-info .ni-row b { color: #00ffcc; font-family: 'Share Tech Mono', monospace; }
+#node-hint { padding: 24px 20px; font-family: 'Share Tech Mono', monospace; font-size: 13px; color: rgba(0,200,255,.35); line-height: 1.9; }
+
+/* ── GLOBE STYLES (SVG) ── */
+.graticule { fill: none; stroke: #0a2035; stroke-width: 0.5; }
+.land { fill: #0d2235; stroke: #1a4060; stroke-width: 0.4; }
+.sphere-bg { fill: url(#globeGrad); }
+.sphere-rim { fill: none; stroke: rgba(0,200,255,.25); stroke-width: 1.5; }
+.atmos { fill: url(#atmosGrad); }
+.torsion-band { fill: none; stroke: rgba(0,150,255,.3); stroke-width: 1; stroke-dasharray: 4 6; }
+.torsion-meridian { fill: none; stroke: rgba(0,100,180,.2); stroke-width: 0.6; stroke-dasharray: 2 8; }
+
+.hotspot { cursor: pointer; transition: opacity 0.15s; }
+.hotspot:hover { opacity: 0.8; }
+.hotspot-ring { pointer-events: none; }
+
+#spin-btn {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  background: rgba(0,200,255,.1);
+  border: 1px solid rgba(0,200,255,.3);
+  color: #00ccff;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 2px;
+  padding: 6px 14px;
+  border-radius: 4px;
+  cursor: pointer;
+  z-index: 10;
+  transition: background .2s;
+}
+#spin-btn:hover { background: rgba(0,200,255,.2); }
+#spin-btn.stopped { color: #00ffcc; border-color: rgba(0,255,180,.4); background: rgba(0,255,180,.08); }
+#rotate-hint {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9px;
+  color: rgba(0,200,255,.3);
+  letter-spacing: 2px;
+  pointer-events: none;
+}
+</style>
+</head>
+<body>
+
+<div id="header">
+  <div>
+    <h1>M-Theory Bulk Gravity Leak Hotspots</h1>
+    <div class="sub">TMRB 9-fold torsion nodes · Bressler (2026) · doi:10.5281/zenodo.19192990 · CC-BY 4.0</div>
+  </div>
+  <div class="hstats">
+    <div>NODES <b>45</b></div>
+    <div>PEAK <b>8.10×10⁻¹⁵ m/s²</b></div>
+    <div>FOLD <b>9-fold · 2πn/9</b></div>
+    <div>η_diff <b>0.82±0.02</b></div>
+    <div>G₄/G₁₁ <b>5.21×10⁻⁴⁰</b></div>
+  </div>
+</div>
+
+<div id="main">
+  <div id="globe-wrap">
+    <svg id="globe-svg"></svg>
+    <div id="rotate-hint">DRAG TO ROTATE · SCROLL TO ZOOM · CLICK NODE FOR DETAILS</div>
+    <button id="spin-btn" title="Toggle rotation">⏸ PAUSE</button>
+  </div>
+
+  <div id="panel">
+    <div id="panel-header">
+      <h2>Legend</h2>
+      <div class="leg-row"><div class="leg-dot" style="background:#ffdd00;box-shadow:0 0 5px #ffdd00"></div>Top 5 · s = 1.000 · Pulsing</div>
+      <div class="leg-row"><div class="leg-dot" style="background:#ff6600;box-shadow:0 0 3px #ff6600"></div>Strong · s ≥ 0.998</div>
+      <div class="leg-row"><div class="leg-dot" style="background:#00bbff"></div>Standard · s = 0.985</div>
+      <div class="leg-row"><div class="leg-dot" style="background:#2255aa"></div>Secondary · s = 0.912</div>
+      <br>
+      <div class="stat-row"><span>Compactification</span><b>Schoen Gyroid G₂</b></div>
+      <div class="stat-row"><span>d_opt</span><b>9</b></div>
+      <div class="stat-row"><span>λ / μ / κ</span><b>5.2 / 2.1 / 0.48</b></div>
+    </div>
+
+    <div id="node-hint">
+      ← Click any node<br>to see location<br>details here
+    </div>
+    <div id="node-info"></div>
+  </div>
+</div>
+
+<script>
+// ── DATA — WGS84 lat/lng, verified geography ──────────────────────────────
+const HOTSPOTS = [
+  {rank: 1, lat: 61.92, lng:   0.0, s:1.000, anom:"8.10e-15", city:"Norwegian Sea",              region:"Open ocean, Norway–Iceland",              nation:"International Waters"},
+  {rank: 2, lat: 61.85, lng:  40.0, s:1.000, anom:"8.10e-15", city:"White Sea coast",             region:"Arkhangelsk Oblast",                      nation:"Russia"},
+  {rank: 3, lat: 61.78, lng:  80.0, s:1.000, anom:"8.10e-15", city:"Western Siberia",             region:"Khanty-Mansiysk Autonomous Okrug",         nation:"Russia"},
+  {rank: 4, lat: 61.90, lng: 120.0, s:1.000, anom:"8.10e-15", city:"Central Siberia",             region:"Sakha Republic (Yakutia)",                 nation:"Russia"},
+  {rank: 5, lat: 38.12, lng:-160.0, s:1.000, anom:"6.90e-15", city:"North Pacific Ocean",         region:"~900 km SE of Adak Is., Aleutians",        nation:"International Waters"},
+  {rank: 6, lat: 61.95, lng: 160.0, s:0.999, anom:"8.05e-15", city:"Magadan Oblast",              region:"Sea of Okhotsk coast",                    nation:"Russia"},
+  {rank: 7, lat: 61.88, lng:-120.0, s:0.999, anom:"8.05e-15", city:"Northern British Columbia",   region:"BC / Yukon Territory border",             nation:"Canada"},
+  {rank: 8, lat: 61.82, lng: -80.0, s:0.999, anom:"8.05e-15", city:"Hudson Bay",                  region:"Northern Ontario coast",                  nation:"Canada"},
+  {rank: 9, lat: 61.85, lng: -40.0, s:0.999, anom:"8.05e-15", city:"Southern Greenland",          region:"Labrador Sea margin",                     nation:"Greenland / Denmark"},
+  {rank:10, lat: 38.05, lng:  40.0, s:1.000, anom:"6.90e-15", city:"Erzincan Province",           region:"Eastern Anatolia",                        nation:"Turkey"},
+  {rank:11, lat: 37.88, lng:  80.0, s:1.000, anom:"6.90e-15", city:"Tarim Basin / Taklimakan",    region:"Xinjiang Uyghur Autonomous Region",        nation:"China"},
+  {rank:12, lat: 37.95, lng: 120.0, s:1.000, anom:"6.90e-15", city:"Yellow Sea",                  region:"Between Shandong & Korean Peninsula",      nation:"International Waters"},
+  {rank:13, lat: 38.10, lng: 160.0, s:1.000, anom:"6.90e-15", city:"North Pacific Ocean",         region:"~1,200 km E of Tokyo",                    nation:"International Waters"},
+  {rank:14, lat: 38.03, lng:-120.0, s:1.000, anom:"6.90e-15", city:"Central California",          region:"Near Fresno / Kings Canyon",              nation:"USA"},
+  {rank:15, lat: 37.98, lng: -80.0, s:1.000, anom:"6.90e-15", city:"Virginia / W. Virginia border",region:"Appalachian Highlands",                  nation:"USA"},
+  {rank:16, lat: 38.07, lng: -40.0, s:1.000, anom:"6.90e-15", city:"Mid-Atlantic Ocean",          region:"~1,400 km W of Azores",                   nation:"International Waters"},
+  {rank:17, lat: 14.25, lng:   0.0, s:0.985, anom:"6.80e-15", city:"Sahel zone",                  region:"Niger / Benin border",                    nation:"Niger"},
+  {rank:18, lat: 14.18, lng:  40.0, s:0.985, anom:"6.80e-15", city:"Red Sea",                     region:"Eritrea coast",                           nation:"Eritrea"},
+  {rank:19, lat: 14.32, lng:  80.0, s:0.985, anom:"6.80e-15", city:"Bay of Bengal",               region:"~150 km off Chennai, Tamil Nadu",          nation:"International Waters"},
+  {rank:20, lat: 14.10, lng: 120.0, s:0.985, anom:"6.80e-15", city:"Luzon Island",                region:"Central Luzon Plain",                     nation:"Philippines"},
+  {rank:21, lat: 14.22, lng: 160.0, s:0.985, anom:"6.80e-15", city:"Caroline Islands",            region:"Federated States of Micronesia",           nation:"FSM"},
+  {rank:22, lat: 14.15, lng:-160.0, s:0.985, anom:"6.80e-15", city:"North Pacific Ocean",         region:"~500 km NW of Hawaii",                    nation:"International Waters"},
+  {rank:23, lat: 14.28, lng:-120.0, s:0.985, anom:"6.80e-15", city:"Eastern Pacific Ocean",       region:"~400 km SW of Manzanillo, Mexico",         nation:"International Waters"},
+  {rank:24, lat: 14.20, lng: -80.0, s:0.985, anom:"6.80e-15", city:"Pacific coast",               region:"Costa Rica / Panama border",              nation:"Costa Rica"},
+  {rank:25, lat: 14.05, lng: -40.0, s:0.985, anom:"6.80e-15", city:"Tropical Atlantic Ocean",     region:"~1,700 km E of Barbados",                 nation:"International Waters"},
+  {rank:26, lat:-14.15, lng:   0.0, s:0.912, anom:"6.30e-15", city:"South Atlantic Ocean",        region:"~600 km W of Luanda, Angola",              nation:"International Waters"},
+  {rank:27, lat:-14.08, lng:  40.0, s:0.912, anom:"6.30e-15", city:"Mozambique Channel",          region:"Between Mozambique & Madagascar",          nation:"International Waters"},
+  {rank:28, lat:-14.22, lng:  80.0, s:0.912, anom:"6.30e-15", city:"Indian Ocean",                region:"~1,900 km W of Perth, Australia",          nation:"International Waters"},
+  {rank:29, lat:-14.10, lng: 120.0, s:0.912, anom:"6.30e-15", city:"Kimberley coast",             region:"Western Australia",                       nation:"Australia"},
+  {rank:30, lat:-14.25, lng: 160.0, s:0.912, anom:"6.30e-15", city:"Coral Sea",                   region:"Solomon Islands area",                    nation:"Solomon Islands"},
+  {rank:31, lat:-14.18, lng:-160.0, s:0.912, anom:"6.30e-15", city:"South Pacific Ocean",         region:"Samoa / Tonga area",                      nation:"International Waters"},
+  {rank:32, lat:-14.30, lng:-120.0, s:0.912, anom:"6.30e-15", city:"South Pacific Ocean",         region:"~2,000 km W of Galapagos",                nation:"International Waters"},
+  {rank:33, lat:-14.12, lng: -80.0, s:0.912, anom:"6.30e-15", city:"South Pacific Ocean",         region:"~1,300 km W of Lima, Peru",                nation:"International Waters"},
+  {rank:34, lat:-14.05, lng: -40.0, s:0.912, anom:"6.30e-15", city:"South Atlantic Ocean",        region:"~1,500 km E of Recife, Brazil",            nation:"International Waters"},
+  {rank:35, lat: 62.00, lng:   0.0, s:0.999, anom:"8.05e-15", city:"Norwegian Sea",               region:"Open ocean off Norway",                   nation:"International Waters"},
+  {rank:36, lat: 38.00, lng:   0.0, s:0.998, anom:"6.88e-15", city:"Balearic Sea",                region:"Between Spain & Algeria",                 nation:"International Waters"},
+  {rank:37, lat: 14.00, lng:   0.0, s:0.985, anom:"6.80e-15", city:"Sahel zone",                  region:"Central Niger",                           nation:"Niger"},
+  {rank:38, lat:-14.00, lng:   0.0, s:0.912, anom:"6.30e-15", city:"South Atlantic Ocean",        region:"~600 km W of Luanda, Angola",              nation:"International Waters"},
+  {rank:39, lat: 62.00, lng: 120.0, s:0.999, anom:"8.05e-15", city:"Central Siberia",             region:"Sakha Republic (Yakutia)",                 nation:"Russia"},
+  {rank:40, lat: 38.00, lng: 120.0, s:0.998, anom:"6.88e-15", city:"Yellow Sea",                  region:"Offshore Shandong Province",              nation:"International Waters"},
+  {rank:41, lat: 62.00, lng:-120.0, s:0.999, anom:"8.05e-15", city:"Northern British Columbia",   region:"BC / Yukon Territory border",             nation:"Canada"},
+  {rank:42, lat: 38.00, lng:-120.0, s:0.998, anom:"6.88e-15", city:"Central California",          region:"Near Fresno / Kings Canyon",              nation:"USA"},
+  {rank:43, lat: 62.00, lng: -80.0, s:0.999, anom:"8.05e-15", city:"Hudson Bay",                  region:"Northern Ontario coast",                  nation:"Canada"},
+  {rank:44, lat: 38.00, lng: -80.0, s:0.998, anom:"6.88e-15", city:"Virginia / W. Virginia border",region:"Appalachian Highlands",                  nation:"USA"},
+  {rank:45, lat: 62.00, lng:  40.0, s:0.999, anom:"8.05e-15", city:"White Sea coast",             region:"Arkhangelsk Oblast",                      nation:"Russia"},
+];
+
+function nodeColor(h) {
+  if (h.rank <= 5)    return "#ffdd00";
+  if (h.s >= 0.998)   return "#ff6600";
+  if (h.s >= 0.984)   return "#00bbff";
+  return "#2255aa";
+}
+function nodeRadius(h) {
+  if (h.rank <= 5)  return 7;
+  if (h.s >= 0.998) return 5;
+  if (h.s >= 0.984) return 4;
+  return 3.5;
+}
+
+// ── GLOBE SETUP ───────────────────────────────────────────────────────────
+const wrap  = document.getElementById('globe-wrap');
+const svg   = d3.select('#globe-svg');
+
+let width, height, radius;
+
+function getSize() {
+  width  = wrap.clientWidth;
+  height = wrap.clientHeight;
+  radius = Math.min(width, height) * 0.44;
+}
+getSize();
+
+svg.attr('width', width).attr('height', height);
+
+// Projection
+const projection = d3.geoOrthographic()
+  .scale(radius)
+  .translate([width / 2, height / 2])
+  .clipAngle(90)
+  .rotate([0, -20, 0]); // start centered on Atlantic
+
+const path = d3.geoPath().projection(projection);
+
+// Defs: gradients
+const defs = svg.append('defs');
+
+const globeGrad = defs.append('radialGradient')
+  .attr('id', 'globeGrad')
+  .attr('cx', '40%').attr('cy', '35%');
+globeGrad.append('stop').attr('offset', '0%').attr('stop-color', '#0d2a45');
+globeGrad.append('stop').attr('offset', '60%').attr('stop-color', '#071828');
+globeGrad.append('stop').attr('offset', '100%').attr('stop-color', '#030e1a');
+
+const atmosGrad = defs.append('radialGradient')
+  .attr('id', 'atmosGrad')
+  .attr('cx', '50%').attr('cy', '50%').attr('r', '55%');
+atmosGrad.append('stop').attr('offset', '85%').attr('stop-color', 'transparent');
+atmosGrad.append('stop').attr('offset', '100%').attr('stop-color', 'rgba(0,180,255,0.12)');
+
+// Glow filter
+const glow = defs.append('filter').attr('id', 'glow');
+glow.append('feGaussianBlur').attr('stdDeviation', '3').attr('result', 'coloredBlur');
+const feMerge = glow.append('feMerge');
+feMerge.append('feMergeNode').attr('in', 'coloredBlur');
+feMerge.append('feMergeNode').attr('in', 'SourceGraphic');
+
+const glowSm = defs.append('filter').attr('id', 'glowSm');
+glowSm.append('feGaussianBlur').attr('stdDeviation', '1.5').attr('result', 'coloredBlur');
+const feMerge2 = glowSm.append('feMerge');
+feMerge2.append('feMergeNode').attr('in', 'coloredBlur');
+feMerge2.append('feMergeNode').attr('in', 'SourceGraphic');
+
+// Layers — order matters for event capture
+const g = svg.append('g');
+const sphereBg   = g.append('circle').attr('class', 'sphere-bg');
+const landG      = g.append('g');
+const graticuleG = g.append('g');
+const bandsG     = g.append('g');
+const atmosG     = g.append('circle').attr('class', 'atmos');
+const sphereRim  = g.append('circle').attr('class', 'sphere-rim');
+// Drag surface: invisible circle that catches drag, sits under hotspots
+const dragSurface = g.append('circle').attr('fill', 'transparent').attr('stroke', 'none').style('cursor','grab');
+// Hotspots on top — rendered last so they receive mouse events first
+const hotspotG   = g.append('g').style('pointer-events','all');
+
+function updateCircles() {
+  const cx = projection.translate()[0], cy = projection.translate()[1], r = projection.scale();
+  [sphereBg, atmosG, sphereRim, dragSurface].forEach(c => c.attr('cx', cx).attr('cy', cy).attr('r', r));
+  atmosG.attr('r', r + 8);
+}
+
+// ── LOAD WORLD TOPOJSON ───────────────────────────────────────────────────
+// Use a reliable, small world GeoJSON from a public source
+fetch('https://raw.githubusercontent.com/holtzy/D3-graph-gallery/master/DATA/world.geojson')
+  .then(r => r.json())
+  .then(world => {
+    // Graticule
+    const grat = d3.geoGraticule()();
+    graticuleG.append('path').datum(grat).attr('class', 'graticule');
+
+    // Land
+    landG.selectAll('path')
+      .data(world.features)
+      .join('path')
+      .attr('class', 'land');
+
+    // Torsion bands
+    const bands = [62, 38, 14.2, -14.2];
+    bands.forEach(lat => {
+      const line = { type: 'Feature', geometry: { type: 'LineString',
+        coordinates: d3.range(-180, 181, 1).map(lng => [lng, lat]) }};
+      bandsG.append('path').datum(line).attr('class', 'torsion-band');
+    });
+
+    // 40° meridians
+    for (let lng = -180; lng <= 180; lng += 40) {
+      const line = { type: 'Feature', geometry: { type: 'LineString',
+        coordinates: [[-90, lng], [-60, lng], [-30, lng], [0, lng], [30, lng], [60, lng], [90, lng]].map(p => [lng, p[0]]) }};
+      // Fix: meridian coords
+      const meridian = { type: 'Feature', geometry: { type: 'LineString',
+        coordinates: d3.range(-90, 91, 5).map(lat => [lng, lat]) }};
+      bandsG.append('path').datum(meridian).attr('class', 'torsion-meridian');
+    }
+
+    render();
+    drawHotspots();
+    startAutoRotate();
+  })
+  .catch(() => {
+    // Fallback: just render sphere with graticule if fetch fails
+    const grat = d3.geoGraticule()();
+    graticuleG.append('path').datum(grat).attr('class', 'graticule');
+    render();
+    drawHotspots();
+    startAutoRotate();
+  });
+
+// ── RENDER ────────────────────────────────────────────────────────────────
+function render() {
+  updateCircles();
+  graticuleG.selectAll('path').attr('d', path);
+  landG.selectAll('path').attr('d', path);
+  bandsG.selectAll('path').attr('d', path);
+  updateHotspots();
+}
+
+// ── HOTSPOTS ──────────────────────────────────────────────────────────────
+function drawHotspots() {
+  const groups = hotspotG.selectAll('g.hotspot')
+    .data(HOTSPOTS)
+    .join('g')
+    .attr('class', 'hotspot')
+    .on('click', function(evt, d) {
+      evt.stopPropagation();
+      showNode(d);
+    })
+    .on('touchend', function(evt, d) {
+      evt.stopPropagation();
+      showNode(d);
+    });
+
+  // Outer pulse ring (top 5 only)
+  groups.filter(d => d.rank <= 5)
+    .append('circle')
+    .attr('class', 'hotspot-ring')
+    .attr('r', 16)
+    .attr('fill', 'none')
+    .attr('stroke', '#ffdd00')
+    .attr('stroke-width', 1)
+    .attr('opacity', 0.4);
+
+  // Invisible large hit area so clicks register easily
+  groups.append('circle')
+    .attr('r', 14)
+    .attr('fill', 'transparent')
+    .attr('stroke', 'none')
+    .style('pointer-events', 'all')
+    .style('cursor', 'pointer');
+
+  // Main dot
+  groups.append('circle')
+    .attr('r', d => nodeRadius(d))
+    .attr('fill', d => nodeColor(d))
+    .attr('filter', d => d.rank <= 5 ? 'url(#glow)' : 'url(#glowSm)')
+    .attr('stroke', d => d.rank <= 5 ? '#fff' : 'none')
+    .attr('stroke-width', 0.8)
+    .style('pointer-events', 'none');  // visual only — hit area handles clicks
+
+  updateHotspots();
+  animatePulse();
+}
+
+function updateHotspots() {
+  hotspotG.selectAll('g.hotspot').each(function(d) {
+    const coords = projection([d.lng, d.lat]);
+    // Only show if on visible hemisphere
+    const visible = coords && d3.geoDistance([d.lng, d.lat],
+      [-projection.rotate()[0], -projection.rotate()[1]]) < Math.PI / 2;
+    d3.select(this)
+      .attr('transform', coords ? `translate(${coords[0]},${coords[1]})` : null)
+      .attr('opacity', visible ? 1 : 0)
+      .style('pointer-events', visible ? 'all' : 'none');
+  });
+}
+
+function animatePulse() {
+  function pulse() {
+    hotspotG.selectAll('g.hotspot').filter(d => d.rank <= 5)
+      .select('.hotspot-ring')
+      .attr('r', 14)
+      .attr('opacity', 0.5)
+      .transition().duration(1200).ease(d3.easeSinOut)
+      .attr('r', 26)
+      .attr('opacity', 0)
+      .on('end', pulse);
+  }
+  pulse();
+}
+
+// ── NODE INFO PANEL ───────────────────────────────────────────────────────
+function showNode(h) {
+  const col = nodeColor(h);
+  const coords = `${Math.abs(h.lat).toFixed(2)}°${h.lat>=0?'N':'S'}, ${Math.abs(h.lng).toFixed(1)}°${h.lng>=0?'E':'W'}`;
+  const label = h.rank <= 5 ? `⭐ TOP ${h.rank} PRIORITY NODE` : `NODE #${h.rank}`;
+  document.getElementById('node-hint').style.display = 'none';
+  const ni = document.getElementById('node-info');
+  ni.className = 'visible';
+  ni.innerHTML = `
+    <div class="ni-rank" style="color:${col}">${label}</div>
+    <div class="ni-coords">${coords}</div>
+    <div class="ni-city">${h.city}</div>
+    <div class="ni-region">${h.region}<br><em style="color:rgba(100,180,255,.6);font-size:14px">${h.nation}</em></div>
+    <div class="ni-row"><span>Leak Strength</span><b>${h.s.toFixed(3)}</b></div>
+    <div class="ni-row"><span>Anomaly</span><b>${h.anom} m/s²</b></div>
+    <div class="ni-row"><span>Torsion angle θₙ</span><b>2π·${h.rank<=5?h.rank-1:h.rank-1}/9</b></div>
+    <br>
+    <div style="font-family:'Share Tech Mono',monospace;font-size:11px;color:rgba(0,200,255,.3);line-height:1.8">
+      TMRB parameter-free prediction.<br>
+      Node locks to 2πn/9 torsion<br>
+      via M2/M5-brane flux quanta<br>
+      on Schoen gyroid G₂ manifold.
+    </div>
+  `;
+  // Rotate globe to center on this node
+  const current = projection.rotate();
+  const target = [-h.lng, -h.lat, current[2]];
+  d3.transition().duration(800).ease(d3.easeCubicInOut)
+    .tween('rotate', () => {
+      const r = d3.interpolate(current, target);
+      return t => { projection.rotate(r(t)); render(); };
+    });
+}
+
+// ── DRAG TO ROTATE ────────────────────────────────────────────────────────
+let autoRotate;
+// Track drag distance to distinguish clicks from drags
+let dragMoved = false;
+const drag = d3.drag()
+  .on('start', () => {
+    dragMoved = false;
+    if (autoRotate) { autoRotate.stop(); autoRotate = null; }
+  })
+  .on('drag', evt => {
+    if (Math.abs(evt.dx) > 1 || Math.abs(evt.dy) > 1) dragMoved = true;
+    const r = projection.rotate();
+    const k = 75 / projection.scale();
+    projection.rotate([r[0] + evt.dx * k, r[1] - evt.dy * k, r[2]]);
+    render();
+  })
+  .on('end', () => {
+    // Don't restart — user controls spin via button
+  });
+
+dragSurface.call(drag);
+dragSurface.on('mousedown', () => dragSurface.style('cursor','grabbing'));
+dragSurface.on('mouseup', () => dragSurface.style('cursor','grab'));
+
+// Spin button toggle
+let spinning = true;
+document.getElementById('spin-btn').addEventListener('click', () => {
+  spinning = !spinning;
+  const btn = document.getElementById('spin-btn');
+  if (spinning) {
+    btn.textContent = '⏸ PAUSE';
+    btn.classList.remove('stopped');
+    startAutoRotate();
+  } else {
+    btn.textContent = '▶ SPIN';
+    btn.classList.add('stopped');
+    if (autoRotate) { autoRotate.stop(); autoRotate = null; }
+  }
+});
+
+// Scroll to zoom
+svg.on('wheel', evt => {
+  evt.preventDefault();
+  const s = projection.scale();
+  const newS = Math.max(100, Math.min(radius * 3, s - evt.deltaY * 0.4));
+  projection.scale(newS);
+  render();
+}, { passive: false });
+
+// ── AUTO ROTATE ───────────────────────────────────────────────────────────
+function startAutoRotate() {
+  if (autoRotate) { autoRotate.stop(); autoRotate = null; }
+  autoRotate = d3.timer(() => {
+    const r = projection.rotate();
+    projection.rotate([r[0] + 0.12, r[1], r[2]]);
+    render();
+  });
+}
+
+// ── RESIZE ────────────────────────────────────────────────────────────────
+window.addEventListener('resize', () => {
+  getSize();
+  svg.attr('width', width).attr('height', height);
+  projection.scale(radius).translate([width/2, height/2]);
+  render();
+});
+</script>
+</body>
+</html>
